@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.coverage
+htmlcov/
+# the runtime and the zip are in the release, not in the repository
+python/
+*.zip
+# settings written when running from source
+data/
