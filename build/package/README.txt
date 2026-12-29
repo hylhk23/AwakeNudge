@@ -3,9 +3,21 @@ Neo Time Consulting · https://software.4u.hk
 
 Awake Nudge keeps your computer awake with a small "nudge" at random times: it
 presses a key (Page Up or Page Down by default) or moves the mouse a few pixels,
-about once a minute, with each wait varying at random by up to 30%.
+about once a minute, with each wait varying at random by up to 30%. It also asks
+Windows not to go to sleep, so the computer stays awake when nudges are blocked.
 
 Nothing to install, no administrator rights, no internet, no data collected.
+
+
+NEW IN 0.1.2
+- The computer no longer goes to sleep when Windows blocks the nudges: after two
+  blocked nudges in a row, Awake Nudge asks Windows not to go to sleep.
+- "Also ask Windows not to sleep" is on by default. If you update from an
+  earlier version, your old choice is kept: check that the box is ticked.
+- New option "Keep the screen on" (off by default).
+- Status shows whether Windows accepted the request not to sleep.
+- Activity says why a nudge was blocked, and when the computer was asleep.
+- The window comes back to a connected screen when a display is unplugged.
 
 
 START
@@ -39,12 +51,17 @@ GOOD TO KNOW
   the keyboard or mouse.
 - Security: keeping the computer from locking while you are away lets anyone
   at your desk use it. Lock it with Windows+L when you leave; Awake Nudge
-  pauses while it is locked. With "Also ask Windows not to sleep" on, the
-  computer still stays awake (for downloads or long jobs) while locked.
+  pauses while it is locked. With "Also ask Windows not to sleep" on (the
+  default), the computer still stays awake while locked, for downloads or long
+  jobs. Untick it if the computer should go to sleep normally once locked.
 - Check your organisation's IT policy before using it on a work computer.
 - Windows does not let other programs send input to a window that runs as
   administrator; Awake Nudge then shows "Blocked" and a warning badge on its
-  taskbar button.
+  taskbar button. The computer still does not go to sleep, but the screen can
+  turn off or lock.
+- Awake Nudge cannot stop sleep that a person starts (power button, lid, Start
+  menu). Some laptops on battery go to sleep in spite of the request. To be
+  sure, set Sleep to Never under Windows Settings > System > Power.
 - The taskbar badge is not shown when the taskbar uses small icons; the window
   title still shows the state. In run-cli.bat the console title shows it.
 

@@ -6,6 +6,7 @@ import webbrowser
 from tkinter import ttk
 
 from ..version import APP_NAME, COPYRIGHT_YEAR, FEEDBACK_EMAIL, PUBLISHER, WEBSITE, __version__
+from . import screens
 from .widgets import COLORS
 
 DISCLAIMER = (
@@ -36,7 +37,8 @@ With no options it starts at once with the last saved settings. Ctrl+C stops it.
   --interval SECONDS       interval (10–3600)
   --variation PERCENT      random variation (0–50)
   --when-away / --always   only nudge when you are away, or every wait
-  --no-sleep / --allow-sleep  ask Windows not to sleep, or not
+  --no-sleep / --allow-sleep  ask Windows not to sleep, or only when nudges are blocked
+  --screen-on / --screen-off  keep the screen on, or let it turn off
   --stop-after MINUTES     stop after (0–1440, 0 = never)
   --save                   save these options as the new last settings, then run
   --show                   print the saved settings and the data folder
@@ -70,10 +72,12 @@ def _readonly_text(parent, width_chars, height_lines, font):
 
 
 def _place_over(win, parent):
+    """Over the parent, inside the work area of the screen the parent is on, and never taller than it."""
     win.update_idletasks()
-    x = parent.winfo_rootx() + max(0, (parent.winfo_width() - win.winfo_reqwidth()) // 2)
-    y = parent.winfo_rooty() + max(0, (parent.winfo_height() - win.winfo_reqheight()) // 3)
-    win.geometry("+%d+%d" % (x, y))
+    w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+    x, y, height = screens.place_over(screens.outer_rect(parent), w, h, screens.work_areas(parent),
+                                      keep_below=screens.TITLE + 8)
+    win.geometry("+%d+%d" % (x, y) if height == h else "%dx%d+%d+%d" % (w, height, x, y))
 
 
 def show_text_window(parent, title, body, font, copy_button=False, bold_font=None):
@@ -98,6 +102,7 @@ def show_text_window(parent, title, body, font, copy_button=False, bold_font=Non
     close = ttk.Button(win, text="Close", command=win.destroy, default="active")
     close.grid(row=1, column=1, columnspan=2, sticky="e", padx=12, pady=12)
     win.grid_columnconfigure(0, weight=1)
+    win.grid_rowconfigure(0, weight=1)       # on a small screen the text gets shorter, not the buttons
     close.focus_set()
     win.bind("<Return>", lambda e: win.destroy())
     _place_over(win, parent)
@@ -141,7 +146,8 @@ def show_about(parent, data_folder, fonts):
     text.insert("end", "Third-party notices\n", "h")
     text.insert("end", NOTICES)
     text.configure(state="disabled")
-    text.grid(row=0, column=0, padx=12, pady=(12, 0))
+    text.grid(row=0, column=0, padx=12, pady=(12, 0), sticky="nsew")
+    win.grid_rowconfigure(0, weight=1)
     close = ttk.Button(win, text="Close", command=win.destroy, default="active")
     close.grid(row=1, column=0, sticky="e", padx=12, pady=12)
     close.focus_set()

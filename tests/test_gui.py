@@ -86,7 +86,7 @@ class GuiTests(GuiBase):
         self.assertRegex(app.activity_text(), r"^\d\d:\d\d:\d\d\tStarted \(keys, 60 s ± 30%\)$")
         self.step()
         self.assertRegex(self.text(app.last_lbl), r"^Last: Page (Up|Down) at \d\d:\d\d:\d\d$")
-        self.assertEqual(self.text(app.counts_lbl), "Nudged 1 · Skipped 0 · ")
+        self.assertEqual(self.text(app.counts_lbl), "Nudged 1 · Skipped 0 ·")
         self.assertEqual(self.text(app.blocked_lbl), "Blocked 0")
         self.p.user_input(self.svc.runner.ref + 3)
         self.step()
@@ -95,7 +95,7 @@ class GuiTests(GuiBase):
         self.step()
         self.assertEqual(self.text(app.blocked_lbl), "Blocked 1")
         self.assertIn(str(app.warn_img), str(app.blocked_lbl.cget("image")))
-        self.assertTrue(app.activity_text().endswith(texts.BLOCKED_KEY))
+        self.assertTrue(app.activity_text().endswith(texts.BLOCKED["keys", "no_effect"]))
         self.assertIn("warn", app.activity.tag_names("end-2c"))
         self.p.block_input = False
         self.p.locked = True
@@ -500,14 +500,14 @@ class Release011Tests(GuiBase):
 
     def test_title_and_taskbar_badge(self):
         app = self.build()
-        self.assertEqual(self.root.title(), "Awake Nudge (0.1.1)")
+        self.assertEqual(self.root.title(), "Awake Nudge (%s)" % __version__ + "")
         app.toggle_run()
         self.step(until=self.clock.now())
-        self.assertEqual(self.root.title(), "Awake Nudge (0.1.1) – Running")
+        self.assertEqual(self.root.title(), "Awake Nudge (%s)" % __version__ + " – Running")
         self.assertEqual(self.p.badge, ("status_running.ico", "Running"))
         self.p.block_input = True
         self.step()
-        self.assertEqual(self.root.title(), "Awake Nudge (0.1.1) – Running, last nudge blocked")
+        self.assertEqual(self.root.title(), "Awake Nudge (%s)" % __version__ + " – Running, last nudge blocked")
         self.assertEqual(self.p.badge, ("status_blocked.ico", "Running, last nudge blocked"))
         self.p.block_input = False
         self.p.locked = True
@@ -517,7 +517,7 @@ class Release011Tests(GuiBase):
         self.p.locked = False
         app.toggle_run()
         self.step(until=self.clock.now())
-        self.assertEqual(self.root.title(), "Awake Nudge (0.1.1)")
+        self.assertEqual(self.root.title(), "Awake Nudge (%s)" % __version__ + "")
         self.assertEqual(self.p.badge, (None, ""))
         for name in ("status_running.ico", "status_blocked.ico", "status_paused.ico"):
             self.assertTrue((store.package_root() / "app" / "awakenudge" / "assets" / name).exists())
@@ -535,6 +535,73 @@ class Release011Tests(GuiBase):
         with mock.patch.object(app, "window_handle", return_value=None):
             app._show_state_outside(self.svc.snapshot())
         self.assertEqual(app.shown_badge, "none")
+
+
+@unittest.skipUnless(HAVE_TK, "Tk and a display are needed")
+class Release012Tests(GuiBase):
+    """Sleep request line, Keep the screen on, and the spacing of the counts line."""
+
+    def test_sleep_request_line(self):
+        app = self.build(st.update(st.DEFAULTS, keep_system_awake=False))
+        self.assertEqual(self.text(app.sleep_lbl), "Sleep request: off")
+        app.toggle_run()
+        self.step(until=self.clock.now())
+        self.assertEqual(self.text(app.sleep_lbl), "Sleep request: off")
+        self.p.block_input = True
+        self.step()
+        self.assertEqual(self.text(app.sleep_lbl), "Sleep request: off")
+        self.step()
+        self.assertEqual(self.text(app.sleep_lbl), "Sleep request: on, because nudges are blocked")
+        self.assertTrue(app.activity_text().endswith(texts.FALLBACK_ON))
+        self.assertTrue(app.sleep_lbl.winfo_ismapped())
+        self.assertLessEqual(app.sleep_lbl.winfo_reqwidth(), app.sleep_lbl.master.winfo_width() - 20)   # not cut off
+        self.p.block_input = False
+        self.step()
+        self.assertEqual(self.text(app.sleep_lbl), "Sleep request: off")
+
+    def test_refused_is_a_warning(self):
+        app = self.build()
+        self.p.refuse_awake = True
+        app.toggle_run()
+        self.step(until=self.clock.now())
+        self.assertEqual(self.text(app.sleep_lbl), "Sleep request: refused by Windows")
+        self.assertEqual(app.sleep_lbl.cget("style"), "Warn.TLabel")
+        self.assertIn(str(app.warn_img), str(app.sleep_lbl.cget("image")))      # not by colour alone
+        self.p.refuse_awake = False
+        self.step()
+        self.assertEqual((self.text(app.sleep_lbl), app.sleep_lbl.cget("style")), ("Sleep request: on", "TLabel"))
+
+    def test_options(self):
+        app = self.build()
+        self.assertTrue(app.sleep_var.get())
+        self.assertFalse(app.screen_var.get())
+        app.check_screen.invoke()
+        self.assertTrue(self.saved[-1].keep_screen_on)
+        app.toggle_run()
+        self.step(until=self.clock.now())
+        self.assertTrue(self.p.screen_requested)
+        self.assertEqual(self.text(app.sleep_lbl), "Sleep request: on, and the screen stays on")
+        app.check_screen.invoke()
+        app.check_sleep.invoke()
+        self.svc.process()
+        self.assertEqual((self.p.awake_requested, self.p.screen_requested), (False, False))
+        self.assertEqual(self.saved[-1].keep_system_awake, False)
+
+    def test_counts_line_has_no_double_gap(self):
+        app = self.build()
+        self.assertFalse(self.text(app.counts_lbl).endswith(" "))
+        app.toggle_run()
+        self.step(until=self.clock.now())
+        self.assertFalse(self.text(app.counts_lbl).endswith(" "))
+        gap = app.blocked_lbl.winfo_x() - (app.counts_lbl.winfo_x() + app.counts_lbl.winfo_width())
+        space = app.fonts["normal"].measure(" ")
+        self.assertLessEqual(abs(gap - space), 1)
+
+    def test_every_blocked_text_fits_the_list(self):
+        app = self.build()
+        for text in texts.BLOCKED.values():
+            app._activity_local(text, warn=True)
+        self.assertEqual(app.activity_rows, len(texts.BLOCKED))
 
 
 if __name__ == "__main__":

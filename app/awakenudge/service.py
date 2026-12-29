@@ -11,8 +11,8 @@ import traceback
 from collections import deque
 
 from .engine import keys as keycat
-from .engine import mousemove
-from .engine.runner import STOPPED, Runner
+from .engine import mousemove, texts
+from .engine.runner import Runner
 
 BLOCK_CHECK_DELAY_S = 0.2
 
@@ -34,7 +34,8 @@ class Service(object):
         self._commands = deque()
         self._wake = threading.Event()
         self._quit = False
-        self._awake_on = False
+        self._requests = (False, False)   # what Windows has accepted: (no sleep, screen on)
+        self._refused = False
         self._thread = None
 
     # ----- commands (any thread) ------------------------------------------------------
@@ -59,6 +60,8 @@ class Service(object):
         with self._lock:
             snap = self.runner.snapshot(self.clock.now())
             snap["error"] = self.error
+            snap["sleep_request"] = "refused" if self._refused else "on" if self._requests[0] else "off"
+            snap["screen_request"] = self._requests[1]
             return snap
 
     @property
@@ -79,7 +82,7 @@ class Service(object):
             self._thread.join(timeout)
         else:
             self.process()
-            self._set_awake(False)
+            self._set_requests((False, False))
 
     def _loop(self):
         while True:
@@ -87,7 +90,7 @@ class Service(object):
             deadline = self.process()
             if self._quit:
                 self.process()
-                self._set_awake(False)
+                self._set_requests((False, False))
                 return
             timeout = None if deadline is None else max(0.0, deadline - self.clock.now())
             self._wake.wait(timeout)
@@ -101,7 +104,7 @@ class Service(object):
             self.error = traceback.format_exc()
             with self._lock:
                 self.runner.stop(self.clock.now(), self.clock.wall(), "error")
-        self._sync_awake()
+        self._sync_requests()
         with self._lock:
             return self.runner.next_deadline()
 
@@ -140,20 +143,21 @@ class Service(object):
 
     # ----- nudges -----------------------------------------------------------------------
     def _carry_out(self, decision):
-        px = outcome = None
+        px = outcome = cause = idle_after = None
         try:
             if decision.action == "keys":
                 accepted = self._press(decision.key)
             else:
                 px, outcome, accepted = self._move(decision)
-            idle_after = None
-            if accepted and not self.dry_run:
+            if not accepted:
+                cause = texts.CAUSE_REFUSED
+            elif not self.dry_run:
                 self.clock.sleep(BLOCK_CHECK_DELAY_S)
                 idle_after = self.platform.idle_seconds()
-        except OSError:
-            accepted, idle_after = False, None
+        except OSError:                  # only the pointer and screen calls raise it
+            cause = texts.CAUSE_POINTER if decision.action == "mouse" else texts.CAUSE_REFUSED
         with self._lock:
-            self.runner.record(self.clock.now(), self.clock.wall(), decision, accepted, idle_after, px, outcome)
+            self.runner.record(self.clock.now(), self.clock.wall(), decision, cause, idle_after, px, outcome)
 
     def _press(self, key_id):
         if self.dry_run:
@@ -204,14 +208,22 @@ class Service(object):
             self.clock.sleep(mousemove.STEP_INTERVAL_S)
         return True, "done"
 
-    # ----- sleep request ------------------------------------------------------------------
-    def _sync_awake(self):
+    # ----- requests to Windows: do not sleep, keep the screen on ----------------------------
+    def _sync_requests(self):
         with self._lock:
-            want = (self.runner.settings.keep_system_awake and self.runner.state != STOPPED
-                    and not self.dry_run and not self._quit)
-        self._set_awake(want)
+            want = (False, False) if self.dry_run or self._quit else self.runner.wanted_requests()
+        self._set_requests(want)
 
-    def _set_awake(self, on):
-        if on != self._awake_on:
-            self.platform.request_awake(on)
-            self._awake_on = on
+    def _set_requests(self, want):
+        """Ask only when something changes. A refused request is tried again at the next step."""
+        if want == self._requests:
+            self._refused = False
+            return
+        accepted = self.platform.request_awake(*want)
+        with self._lock:
+            if accepted:
+                self._requests = want
+            refused = not accepted and want[0]
+            if refused and not self._refused:
+                self.runner.note_sleep_refused(self.clock.wall())
+            self._refused = refused

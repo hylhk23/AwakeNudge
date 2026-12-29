@@ -197,7 +197,7 @@ class ActivityTests(unittest.TestCase):
         self.clock.t = self.svc.runner.due
         self.svc.process()
         snap = self.svc.snapshot()
-        self.assertEqual(snap["events"][-1]["text"], texts.BLOCKED_KEY)
+        self.assertEqual(snap["events"][-1]["text"], texts.BLOCKED["keys", "no_effect"])
         self.assertTrue(snap["events"][-1]["warn"])
         self.assertEqual((snap["nudged"], snap["blocked"]), (0, 1))
         self.assertEqual(snap["state"], "running")
@@ -207,6 +207,7 @@ class ActivityTests(unittest.TestCase):
         self.clock.t = self.svc.runner.due
         self.svc.process()
         self.assertEqual(self.svc.snapshot()["blocked"], 1)
+        self.assertEqual(self.svc.snapshot()["events"][-1]["text"], texts.BLOCKED["keys", "refused"])
 
 
 class LockAndRunTests(unittest.TestCase):
@@ -366,6 +367,7 @@ class LockAndRunTests(unittest.TestCase):
         clock.t = svc.runner.due
         svc.process()
         self.assertEqual(svc.snapshot()["blocked"], 1)
+        self.assertEqual(svc.snapshot()["events"][-1]["text"], texts.BLOCKED["mouse", "pointer"])
 
 
 class StatusTests(unittest.TestCase):
@@ -376,7 +378,7 @@ class StatusTests(unittest.TestCase):
 
     def test_badges_and_titles(self):
         from awakenudge.engine import status
-        base = "Awake Nudge (0.1.1)"
+        base = "Awake Nudge (1.2.3)"
         cases = [
             (self.snap("stopped"), "none", base, "", "Awake Nudge – stopped"),
             (self.snap("running", "pressed"), "running", base + " – Running", "Running",

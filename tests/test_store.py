@@ -22,6 +22,7 @@ VALID = {
     "variation_pct": [0, 50],
     "only_when_away": [True, False],
     "keep_system_awake": [True, False],
+    "keep_screen_on": [True, False],
     "stop_after_min": [0, 1440],
     "start_on_open": [True, False],
     "window_x": [None, -1500, 0],
@@ -36,6 +37,7 @@ INVALID = {
     "variation_pct": [-1, 51, 30.5],
     "only_when_away": [0, "yes"],
     "keep_system_awake": [1],
+    "keep_screen_on": [0, "on"],
     "stop_after_min": [-1, 1441],
     "start_on_open": ["false"],
     "window_x": [1.5, "10"],
@@ -95,6 +97,9 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(res.messages, [])
         self.assertEqual((res.settings.action, res.settings.mouse_distance_px, res.settings.mouse_back),
                          ("keys", 10, True))
+        # an older version's choice is kept although the default is now on; the new option takes its default
+        self.assertEqual((res.settings.keep_system_awake, res.settings.keep_screen_on), (False, False))
+        self.assertEqual((st.DEFAULTS.keep_system_awake, st.DEFAULTS.keep_screen_on), (True, False))
         self.write({"schema": "x"})
         self.assertIn("schema", store.load(self.dir).messages[0])
 

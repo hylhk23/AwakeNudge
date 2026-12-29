@@ -41,7 +41,7 @@ class CliTests(unittest.TestCase):
         bad = [["--interval", "9"], ["--interval", "3601"], ["--interval", "x"], ["--variation", "51"],
                ["--distance", "0"], ["--distance", "101"], ["--stop-after", "1441"], ["--keys", "tab"],
                ["--keys", ","], ["--keys", "pgup,pgup"], ["--action", "both"], ["--back", "--stay"],
-               ["--when-away", "--always"], ["--unknown"], ["--interval"]]
+               ["--when-away", "--always"], ["--screen-on", "--screen-off"], ["--unknown"], ["--interval"]]
         for argv in bad:
             code, out, err, _ = self.run_cli(argv + ["--save"])
             self.assertEqual(code, cli.EXIT_ARGS, argv)
@@ -58,7 +58,7 @@ class CliTests(unittest.TestCase):
         lines = out.splitlines()
         self.assertEqual(lines[0], "Awake Nudge %s – command line" % __version__)
         self.assertEqual(lines[1], "No saved settings; using the defaults.")
-        self.assertEqual(lines[2], "Settings: press Page Up or Page Down · every 60 s ± 30% (42–78 s) · only when away · stop: never")
+        self.assertEqual(lines[2], "Settings: press Page Up or Page Down · every 60 s ± 30% (42–78 s) · only when away · asks Windows not to sleep · stop: never")
         store.save(self.root / "data", st.update(st.DEFAULTS, action="mouse", mouse_distance_px=20, mouse_back=False))
         code, out, err, _ = self.run_cli(["--dry-run"], polls=1)
         self.assertIn("Settings: move the mouse up to 20 px (no return) ·", out)
@@ -80,7 +80,7 @@ class CliTests(unittest.TestCase):
         expected_keys = [
             "Awake Nudge %s – command line" % __version__,
             "No saved settings; using the defaults.",
-            "Settings: press Page Up or Page Down · every 60 s ± 30% (42–78 s) · only when away · stop: never",
+            "Settings: press Page Up or Page Down · every 60 s ± 30% (42–78 s) · only when away · asks Windows not to sleep · stop: never",
             "Press Ctrl+C to stop.",
         ]
         code, out, err, _ = self.run_cli(["--dry-run", "--seed", "1"], polls=4)
@@ -92,7 +92,7 @@ class CliTests(unittest.TestCase):
         self.assertRegex(lines[-1], r"^09:\d\d:\d\d  Stopped\. Nudged \d, skipped 0, blocked 0\.$")
         code, out, err, _ = self.run_cli(["--dry-run", "--seed", "1", "--action", "mouse"], polls=4)
         lines = out.splitlines()
-        self.assertEqual(lines[2], "Settings: move the mouse up to 10 px and back · every 60 s ± 30% (42–78 s) · only when away · stop: never")
+        self.assertEqual(lines[2], "Settings: move the mouse up to 10 px and back · every 60 s ± 30% (42–78 s) · only when away · asks Windows not to sleep · stop: never")
         self.assertRegex(lines[5], r"^09:\d\d:\d\d  Moved the mouse \d+ px and back +next in \d:\d\d$")
         # the same seed gives the same transcript
         code, out2, err, _ = self.run_cli(["--dry-run", "--seed", "1", "--action", "mouse"], polls=4)
@@ -103,6 +103,8 @@ class CliTests(unittest.TestCase):
                       stop_after_min=60, variation_pct=0)
         self.assertEqual(cli.settings_line(s), "Settings: press Page Up, Page Down or F15 · every 60 s · every wait · "
                                                "asks Windows not to sleep · stop: after 60 min")
+        s = st.update(st.DEFAULTS, keep_system_awake=False, keep_screen_on=True)
+        self.assertIn("only when away · keeps the screen on · stop: never", cli.settings_line(s))
         self.assertIn("Mouse (not used now): up to 10 px, back", cli.show_text(st.DEFAULTS, "D"))
         self.assertIn("Keys (not used now): Page Up and Page Down",
                       cli.show_text(st.update(st.DEFAULTS, action="mouse"), "D"))

@@ -1,6 +1,6 @@
 """The only place the version lives."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 APP_NAME = "Awake Nudge"
 PUBLISHER = "Neo Time Consulting"
 WEBSITE = "https://software.4u.hk"

@@ -19,11 +19,11 @@ MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_VIRTUALDESK = 0x4000
 MOUSEEVENTF_ABSOLUTE = 0x8000
 MAPVK_VK_TO_VSC = 0
-MONITOR_DEFAULTTONULL = 0
 MONITOR_DEFAULTTONEAREST = 2
 SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
+ES_DISPLAY_REQUIRED = 0x00000002
 ERROR_ALREADY_EXISTS = 183
 WTS_CURRENT_SERVER_HANDLE = None
 WTS_CURRENT_SESSION = 0xFFFFFFFF
@@ -199,25 +199,18 @@ class Win32Platform(object):
             raise OSError(ctypes.get_last_error(), "GetCursorPos failed")
         return point.x, point.y
 
-    def _monitor(self, x, y, flags):
-        handle = user32.MonitorFromPoint(wintypes.POINT(x, y), flags)
-        if not handle:
-            return None
-        info = MONITORINFO()
-        info.cbSize = ctypes.sizeof(MONITORINFO)
-        if not user32.GetMonitorInfoW(handle, ctypes.byref(info)):
-            return None
-        r = info.rcMonitor
-        return r.left, r.top, r.right, r.bottom
-
     def monitor_rect(self, point):
-        rect = self._monitor(point[0], point[1], MONITOR_DEFAULTTONEAREST)
+        rect = None
+        handle = user32.MonitorFromPoint(wintypes.POINT(point[0], point[1]), MONITOR_DEFAULTTONEAREST)
+        if handle:
+            info = MONITORINFO()
+            info.cbSize = ctypes.sizeof(MONITORINFO)
+            if user32.GetMonitorInfoW(handle, ctypes.byref(info)):
+                r = info.rcMonitor
+                rect = r.left, r.top, r.right, r.bottom
         if rect is None:
             raise OSError("No screen found for the pointer")
         return rect
-
-    def point_on_screen(self, x, y):
-        return self._monitor(x, y, MONITOR_DEFAULTTONULL) is not None
 
     def virtual_desktop(self):
         return (user32.GetSystemMetrics(SM_XVIRTUALSCREEN), user32.GetSystemMetrics(SM_YVIRTUALSCREEN),
@@ -233,9 +226,14 @@ class Win32Platform(object):
         return bool(user32.SetCursorPos(x, y))
 
     # ----- power, instance, process -------------------------------------------------
-    def request_awake(self, on):
-        flags = ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0)
-        kernel32.SetThreadExecutionState(flags)
+    def request_awake(self, no_sleep, screen_on=False):
+        """Replace this thread's requests. True if Windows accepted them (it returns 0 when it fails)."""
+        flags = ES_CONTINUOUS
+        if no_sleep:
+            flags |= ES_SYSTEM_REQUIRED
+        if screen_on:
+            flags |= ES_DISPLAY_REQUIRED
+        return kernel32.SetThreadExecutionState(flags) != 0
 
     def acquire_single_instance(self):
         handle = kernel32.CreateMutexW(None, False, "Local\\NeoTimeConsulting.AwakeNudge")

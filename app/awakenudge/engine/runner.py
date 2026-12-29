@@ -17,6 +17,8 @@ HOLD_RETRY_S = 2.0
 HOLD_RETRIES = 5
 IDLE_SLACK_S = 1.0
 BLOCKED_IDLE_S = 1.0
+FALLBACK_AFTER = 2       # blocked nudges in a row before Windows is asked not to sleep
+SLEPT_GAP_S = 60.0       # this late for a deadline: the computer was asleep or suspended
 MAX_EVENTS = 50
 
 
@@ -58,6 +60,8 @@ class Runner(object):
         self.next_poll = None
         self.hold_retries = 0
         self.last_nudge_event = None
+        self.blocked_in_a_row = 0
+        self.fallback = False    # nudges are blocked: ask Windows not to sleep, whatever the option says
 
     # ----- events -------------------------------------------------------------------
     def _event(self, wall, kind, warn=False, next_in=None, **detail):
@@ -86,6 +90,8 @@ class Runner(object):
         self.next_poll = None
         self.stop_reason = reason
         self.hold_retries = 0
+        self.blocked_in_a_row = 0
+        self.fallback = False
         self._event(wall, "stopped", reason=reason, stop_after_min=self.settings.stop_after_min,
                     counts=(self.nudged, self.skipped, self.blocked))
 
@@ -98,6 +104,8 @@ class Runner(object):
         self.start_time, self.start_wall = now, wall
         self.stop_reason = None
         self.hold_retries = 0
+        self.blocked_in_a_row = 0
+        self.fallback = False
         self._compute_end()
         next_in = self._new_wait(now, now)
         self._event(wall, "started", next_in=next_in, text=texts.started_text(self.settings))
@@ -129,6 +137,9 @@ class Runner(object):
         """Called at or after next_deadline() with fresh platform readings."""
         if self.state == STOPPED:
             return NONE
+        expected = self.due if self.state == RUNNING else self.next_poll    # not the time limit: it can be moved
+        if expected is not None and now - expected > SLEPT_GAP_S:
+            self._event(wall, "slept", warn=self.state == RUNNING, seconds=now - expected)
         if self.end_time is not None and now >= self.end_time:
             self._stop(now, wall, "time_limit")
             return NONE
@@ -200,20 +211,59 @@ class Runner(object):
             self.due = None
         return self._decide(scheduled=running)
 
-    def record(self, now, wall, decision, accepted, idle_after, px=None, outcome=None):
-        """Result of a nudge the service carried out."""
+    def record(self, now, wall, decision, cause, idle_after, px=None, outcome=None):
+        """Result of a nudge the service carried out. cause: None, or why it could not be sent."""
         reschedule = decision.scheduled and self.state == RUNNING
         next_in = None
         if reschedule:
             next_in = self._new_wait(self.ref, now)
-        if not accepted or (idle_after is not None and idle_after > BLOCKED_IDLE_S
-                            and outcome != "stopped_by_user"):
+        if cause is None and idle_after is not None and idle_after > BLOCKED_IDLE_S and outcome != "stopped_by_user":
+            cause = texts.CAUSE_NO_EFFECT
+        if cause is not None:
             self.blocked += 1
-            return self._event(wall, "blocked", warn=True, next_in=next_in, action=decision.action)
+            event = self._event(wall, "blocked", warn=True, next_in=next_in, action=decision.action, cause=cause)
+            self._count_blocked(wall)
+            return event
         self.nudged += 1
         if decision.action == "mouse":
-            return self._event(wall, "moved", next_in=next_in, px=px, outcome=outcome)
-        return self._event(wall, "pressed", next_in=next_in, key=decision.key)
+            event = self._event(wall, "moved", next_in=next_in, px=px, outcome=outcome)
+        else:
+            event = self._event(wall, "pressed", next_in=next_in, key=decision.key)
+        self._count_worked(wall)
+        return event
+
+    # ----- fallback: nudges do not work, so the sleep request must -------------------
+    def _option_asks(self):
+        return self.settings.keep_system_awake or self.settings.keep_screen_on
+
+    def _count_blocked(self, wall):
+        if self.state == STOPPED:
+            return                      # "Test once" while stopped changes nothing
+        self.blocked_in_a_row += 1
+        if self.blocked_in_a_row >= FALLBACK_AFTER and not self.fallback:
+            self.fallback = True
+            if not self._option_asks():
+                self._event(wall, "fallback_on", warn=True)
+
+    def _count_worked(self, wall):
+        self.blocked_in_a_row = 0
+        if self.fallback:
+            self.fallback = False
+            if not self._option_asks():
+                self._event(wall, "fallback_off")
+
+    def wanted_requests(self):
+        """(ask Windows not to sleep, ask Windows to keep the screen on) for the present state.
+
+        Both hold while running. While the computer is locked the screen may turn off, but the
+        request not to sleep stays: blocked nudges can be the very reason why it locked itself.
+        """
+        if self.state == STOPPED:
+            return False, False
+        return self._option_asks() or self.fallback, self.settings.keep_screen_on and self.state == RUNNING
+
+    def note_sleep_refused(self, wall):
+        self._event(wall, "sleep_refused", warn=True)
 
     # ----- view -----------------------------------------------------------------------
     def snapshot(self, now):
@@ -232,6 +282,7 @@ class Runner(object):
             "nudged": self.nudged,
             "skipped": self.skipped,
             "blocked": self.blocked,
+            "fallback": self.fallback and not self._option_asks(),
             "ends_in_s": ends_in,
             "ends_at_wall": ends_at_wall,
             "stop_reason": self.stop_reason,

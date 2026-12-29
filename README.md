@@ -9,22 +9,24 @@
   <a href="https://buymeacoffee.com/flyingturtle"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black" alt="Buy me a coffee"></a>
 </p>
 
-A small Windows tool that stops the screen from turning off, locking or going to sleep while you need it on: it gives the computer a small "nudge" at random times, a key press or a short mouse movement, about once a minute. Portable: unzip and run, no installation and no admin rights.
+A small Windows tool that stops the screen from turning off, locking or going to sleep while you need it on: it gives the computer a small "nudge" at random times, a key press or a short mouse movement, about once a minute. It also asks Windows not to go to sleep, so the computer stays awake even when Windows blocks the nudges. Portable: unzip and run, no installation and no admin rights.
 
 **[Download the latest version](https://github.com/hylhk23/AwakeNudge/releases/latest)** · Windows 10 or 11, 64-bit · free
 
 <p align="center">
   <img src="docs/images/main-window.png" alt="Awake Nudge running: Action set to Press a key with the Test once button, Page Up and Page Down ticked, timing 60 seconds plus or minus 30 percent, Status showing Running with the next nudge in 28 seconds, and the Activity list of nudges" width="720">
+  <br><sub>Picture: version 0.1.1. Version 0.1.2 adds "Keep the screen on" under Options and "Sleep request" under Status.</sub>
 </p>
 
 ## What it does
 
-Many PCs turn off the screen or lock after a few minutes without keyboard or mouse input: in the middle of a long document, a presentation you are following, or a download you are waiting for. Awake Nudge presses a key or moves the mouse a few pixels at random times, about once a minute by default. Windows counts each nudge as input, so the screen stays on and the computer stays unlocked while Awake Nudge runs. While you are using the computer yourself, it does nothing.
+Many PCs turn off the screen or lock after a few minutes without keyboard or mouse input: in the middle of a long document, a presentation you are following, or a download you are waiting for. Awake Nudge presses a key or moves the mouse a few pixels at random times, about once a minute by default. Windows counts each nudge that gets through as input, so the screen stays on and the computer stays unlocked. While you are using the computer yourself, it does nothing.
 
 | | |
 | --- | --- |
 | **Key or mouse** | Press a key (Page Up, Page Down, F15 or Shift, one chosen at random from those you tick) or move the pointer a few pixels and back |
 | **Random timing** | A wait of 60 seconds on average, each one varying by up to ±30 %; both are settings |
+| **Stays awake when nudges are blocked** | Awake Nudge asks Windows not to go to sleep while it runs, and Status shows whether Windows accepted |
 | **Stays out of your way** | By default no nudge while you use the keyboard or mouse, and never a key press while you hold Shift, Ctrl, Alt or the Windows key |
 | **Pauses when you lock** | Lock the computer with Windows+L when you leave it, and Awake Nudge pauses until you sign in again |
 | **See its state at a glance** | A small badge on the taskbar button, and the window title, show whether it is running, paused or blocked |
@@ -61,7 +63,8 @@ Awake Nudge makes no network connections: no account, no advertising, no analyti
 
 ### Other useful features
 - **Stop after** a number of minutes, for example at the end of a meeting.
-- **Also ask Windows not to sleep**: keeps the computer itself awake (not the screen) even while it is locked, for downloads or long jobs.
+- **Also ask Windows not to sleep** (on by default): keeps the computer itself awake (not the screen) even when nudges are blocked or the computer is locked, for downloads or long jobs. If you turn it off, Awake Nudge still asks after two blocked nudges in a row, until a nudge gets through again. It uses more battery on a laptop.
+- **Keep the screen on** (off by default): asks Windows to keep the screen on too, for example for a dashboard. The screen may still turn off while the computer is locked.
 - **Start when the window opens**, if you open Awake Nudge only when you want it to run.
 - The **Activity** list shows the last 50 nudges and skipped waits with their times, and **Status** counts nudges that were sent, skipped and blocked.
 - Full keyboard control (F5 Start/Stop, F6 Test once, F1 Help), and number boxes change with the mouse wheel only after you click them, so scrolling never changes a setting by accident.
@@ -140,7 +143,8 @@ Full help: press **F1** in the app.
 | "Windows protected your PC" or a security warning when running `run.bat` | This is Microsoft Defender SmartScreen, the Windows check on files downloaded from the internet. Unblock the zip (Option 1, step 2) and extract it again. |
 | "Some program files are missing", or `run.bat` does nothing | Your antivirus or an unfinished extraction removed a file, or you downloaded *Code > Download ZIP* (the source code only, without Python). Download the **portable** zip from Releases, unblock it and extract it again, then run `verify-files.bat`. |
 | The screen still turns off or locks | Make the interval or the variation smaller, so that the longest wait is shorter than the screen and sleep times under Windows **Settings > System > Power** (called *Power & battery* or *Power & sleep* on some PCs). If it still locks, your organisation may set the lock by policy; ask your IT team. |
-| **Blocked** goes up and the taskbar badge shows a warning triangle | The window in front (or under the pointer) runs as administrator, and Windows does not let ordinary programs send input to it. Bring another window to the front. |
+| **Blocked** goes up and the taskbar badge shows a warning triangle | Read the reason under **Activity**. "It had no effect" usually means that the window in front (or under the pointer) runs as administrator, and Windows does not let ordinary programs send input to it: bring another window to the front. The computer still does not go to sleep, but the screen can turn off or lock. |
+| The computer still goes to sleep | Check that **Sleep request** under Status says *on*. If you used version 0.1.1 or earlier, tick **Also ask Windows not to sleep**: your old choice was kept. Awake Nudge cannot stop sleep that a person starts with the power button, the lid or the Start menu, and some laptops on battery go to sleep in spite of the request. To be sure, set Sleep to *Never* under Windows **Settings > System > Power**. |
 | "Awake Nudge is already running" | Another Awake Nudge window, or `run-cli.bat`, is open. Use that one, or close it first. |
 | No badge on the taskbar button | Windows does not show badges when the taskbar uses small buttons. The window title still shows the state. |
 | An error message, or the window does not open | Double-click `Start Awake Nudge (show messages).bat` to see the messages. If Awake Nudge stopped with an error, it wrote the details to `data\crash.txt`. |

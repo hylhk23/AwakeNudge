@@ -193,9 +193,7 @@ class LayoutTests(unittest.TestCase):
         self.w.user32.MonitorFromPoint.return_value = 1234
         self.w.user32.GetMonitorInfoW.side_effect = info
         self.assertEqual(p.monitor_rect((-5, 300)), (-1280, 56, 0, 1080))
-        self.assertTrue(p.point_on_screen(-5, 300))
         self.w.user32.MonitorFromPoint.return_value = 0
-        self.assertFalse(p.point_on_screen(9000, 9000))
         with self.assertRaises(OSError):
             p.monitor_rect((9000, 9000))
         self.w.user32.GetSystemMetrics.side_effect = lambda i: {76: -1280, 77: 0, 78: 3200, 79: 1080}[i]
@@ -211,10 +209,12 @@ class LayoutTests(unittest.TestCase):
         self.assertTrue(p.modifier_held())
         self.assertFalse(p.mouse_button_held())
         self.w.user32.GetAsyncKeyState.side_effect = None
-        p.request_awake(True)
-        self.w.kernel32.SetThreadExecutionState.assert_called_with(0x80000001)
-        p.request_awake(False)
-        self.w.kernel32.SetThreadExecutionState.assert_called_with(0x80000000)
+        self.w.kernel32.SetThreadExecutionState.return_value = 0x80000000      # the previous state: success
+        for args, flags in (((True,), 0x80000001), ((True, True), 0x80000003), ((False,), 0x80000000)):
+            self.assertTrue(p.request_awake(*args))
+            self.w.kernel32.SetThreadExecutionState.assert_called_with(flags)
+        self.w.kernel32.SetThreadExecutionState.return_value = 0               # refused
+        self.assertFalse(p.request_awake(True))
         self.w.kernel32.CreateMutexW.return_value = 77
         with mock.patch.object(ctypes, "get_last_error", lambda: 183, create=True):
             self.assertFalse(p.acquire_single_instance())

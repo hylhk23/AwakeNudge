@@ -10,20 +10,23 @@ from .. import store
 from ..engine import keys as keycat
 from ..engine import mousemove, schedule, status
 from ..engine import settings as st
-from ..engine.texts import last_text
+from ..engine.texts import last_text, sleep_request_text
 from ..version import APP_NAME, __version__
-from . import helptext, windows
+from . import helptext, screens, windows
 from .fieldguard import FieldGuard
 from .widgets import COLORS, NoteLine, NumberBox, Tooltip, warning_image
 
 KEYS_NOTE = ("One ticked key is chosen at random each time. "
              "Page Up and Page Down move the page in the window in front.")
 TIP_AWAY = "Skips a nudge if you used the keyboard or mouse since the last one."
-TIP_SLEEP = "Keeps the computer awake, even while it is locked. Does not keep the screen on."
+TIP_SLEEP = ("Keeps the computer awake even when nudges are blocked or it is locked. "
+             "Does not keep the screen on.")
+TIP_SCREEN = "Keeps the screen on while Awake Nudge runs. While the computer is locked, the screen may turn off."
 TEST_NOTE = ("Sends one key press or mouse move now, to check that Windows accepts it. "
              "The result shows under Status.")
 BADGE_ICONS = {"running": "status_running.ico", "blocked": "status_blocked.ico", "paused": "status_paused.ico"}
 REFRESH_MS = 250
+SCREEN_CHECK_TICKS = 8       # every 2 s: is each window still on a connected screen?
 NO_ACTIVITY = "No activity yet."
 
 
@@ -48,6 +51,7 @@ class App(object):
         self.activity_rows = 0
         self.error_reported = False
         self._pos_after = None
+        self._ticks = 0
 
         self.base_title = "%s (%s)" % (APP_NAME, __version__)
         self.shown_title = self.base_title
@@ -233,12 +237,17 @@ class App(object):
                                            command=lambda: self._set("keep_system_awake", self.sleep_var.get()))
         self.check_sleep.grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 0))
         Tooltip(self.check_sleep, TIP_SLEEP)
-        ttk.Label(f, text="Stop after (minutes, 0 = never)").grid(row=2, column=0, sticky="w", pady=(2, 0))
-        self._number_box(f, "stop_after_min", 15, s.stop_after_min).container.grid(row=2, column=1, sticky="e", pady=(2, 0))
+        self.screen_var = tk.BooleanVar(master=self.root, value=s.keep_screen_on)
+        self.check_screen = ttk.Checkbutton(f, text="Keep the screen on", variable=self.screen_var,
+                                            command=lambda: self._set("keep_screen_on", self.screen_var.get()))
+        self.check_screen.grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        Tooltip(self.check_screen, TIP_SCREEN)
+        ttk.Label(f, text="Stop after (minutes, 0 = never)").grid(row=3, column=0, sticky="w", pady=(2, 0))
+        self._number_box(f, "stop_after_min", 15, s.stop_after_min).container.grid(row=3, column=1, sticky="e", pady=(2, 0))
         self.open_var = tk.BooleanVar(master=self.root, value=s.start_on_open)
         self.check_open = ttk.Checkbutton(f, text="Start when the window opens", variable=self.open_var,
                                           command=lambda: self._set("start_on_open", self.open_var.get()))
-        self.check_open.grid(row=3, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.check_open.grid(row=4, column=0, columnspan=2, sticky="w", pady=(2, 0))
 
         # Buttons
         bar = ttk.Frame(right)
@@ -253,11 +262,12 @@ class App(object):
         self.next_lbl = ttk.Label(f, text="Next nudge in: —")
         self.last_lbl = ttk.Label(f, text="Last: —")
         counts = ttk.Frame(f)
-        self.counts_lbl = ttk.Label(counts, text="Nudged 0 · Skipped 0 · ")
-        self.blocked_lbl = ttk.Label(counts, text="Blocked 0")
+        self.counts_lbl = ttk.Label(counts, text="Nudged 0 · Skipped 0 ·", padding=0)
+        self.blocked_lbl = ttk.Label(counts, text="Blocked 0", padding=0)
         self.counts_lbl.grid(row=0, column=0)
-        self.blocked_lbl.grid(row=0, column=1)
-        for row, w in enumerate((self.state_lbl, self.next_lbl, self.last_lbl, counts)):
+        self.blocked_lbl.grid(row=0, column=1, padx=(self.fonts["normal"].measure(" "), 0))   # exactly one space
+        self.sleep_lbl = ttk.Label(f, text="Sleep request: off")
+        for row, w in enumerate((self.state_lbl, self.next_lbl, self.last_lbl, counts, self.sleep_lbl)):
             w.grid(row=row, column=0, sticky="w")
 
         # Activity
@@ -371,7 +381,18 @@ class App(object):
         if self.closed:
             return
         self.refresh()
+        if self._ticks % SCREEN_CHECK_TICKS == 0:
+            self.keep_windows_on_screen()
+        self._ticks += 1
         self.root.after(REFRESH_MS, self._tick)
+
+    def keep_windows_on_screen(self):
+        """A display may have been unplugged: bring back any window that can no longer be reached."""
+        if screens.keep_on_screen(self.root):
+            self.root.geometry("")          # keep the new place, but let the window size itself again
+        for child in self.root.winfo_children():
+            if isinstance(child, tk.Toplevel) and not child.wm_overrideredirect():
+                screens.keep_on_screen(child)
 
     def refresh(self):
         snap = self.service.snapshot()
@@ -390,12 +411,15 @@ class App(object):
         nxt = snap["next_in_s"]
         self.next_lbl.configure(text="Next nudge in: " + (schedule.mm_ss(nxt) if nxt is not None else "—"))
         self.last_lbl.configure(text="Last: " + last_text(snap["last_event"], clock_text))
-        self.counts_lbl.configure(text="Nudged %d · Skipped %d · " % (snap["nudged"], snap["skipped"]))
+        self.counts_lbl.configure(text="Nudged %d · Skipped %d ·" % (snap["nudged"], snap["skipped"]))
         if snap["blocked"]:
             self.blocked_lbl.configure(text="Blocked %d" % snap["blocked"], image=self.warn_img,
                                        compound="left", style="Warn.TLabel")
         else:
             self.blocked_lbl.configure(text="Blocked 0", image="", compound="none", style="TLabel")
+        refused = snap["sleep_request"] == "refused"
+        self.sleep_lbl.configure(text=sleep_request_text(snap), image=self.warn_img if refused else "",
+                                 compound="left" if refused else "none", style="Warn.TLabel" if refused else "TLabel")
         label = "Start" if state == "stopped" else "Stop"
         self.start_btn.configure(text=label)
         self.file_menu.entryconfigure(0, label=label)
@@ -478,12 +502,13 @@ class App(object):
         s = self.settings
         self.root.update_idletasks()
         x, y = s.window_x, s.window_y
-        if x is not None and y is not None and self.platform.point_on_screen(x + 40, y + 10):
+        w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
+        areas = screens.work_areas(self.root)
+        if x is not None and y is not None and screens.on_screens((x, y, w, h + screens.TITLE), areas):
             self.root.geometry("+%d+%d" % (x, y))
             return
-        w, h = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
-        sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
-        self.root.geometry("+%d+%d" % (max(0, (sw - w) // 2), max(0, (sh - h) // 3)))
+        ax, ay, aw, ah = areas[0]
+        self.root.geometry("+%d+%d" % (ax + max(0, (aw - w) // 2), ay + max(0, (ah - h) // 3)))
 
     def _on_configure(self, event):
         if event.widget is not self.root:

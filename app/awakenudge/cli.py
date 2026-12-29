@@ -72,7 +72,10 @@ def build_parser():
     g.add_argument("--always", dest="only_when_away", action="store_const", const=False, help="nudge every wait")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--no-sleep", dest="keep_system_awake", action="store_const", const=True, help="also ask Windows not to sleep")
-    g.add_argument("--allow-sleep", dest="keep_system_awake", action="store_const", const=False, help="do not ask Windows to stay awake")
+    g.add_argument("--allow-sleep", dest="keep_system_awake", action="store_const", const=False, help="ask Windows not to sleep only when nudges are blocked")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--screen-on", dest="keep_screen_on", action="store_const", const=True, help="keep the screen on")
+    g.add_argument("--screen-off", dest="keep_screen_on", action="store_const", const=False, help="let the screen turn off")
     p.add_argument("--stop-after", type=_int_in("stop_after_min"), metavar="MINUTES", help="stop after (0–1440, 0 = never)")
     p.add_argument("--save", action="store_true", help="save these options as the new last settings, then run")
     p.add_argument("--show", action="store_true", help="print the saved settings and the data folder, then exit")
@@ -87,7 +90,8 @@ def overrides(args):
     for field, value in (("action", args.action), ("keys", args.keys), ("mouse_distance_px", args.distance),
                          ("mouse_back", args.mouse_back), ("interval_s", args.interval),
                          ("variation_pct", args.variation), ("only_when_away", args.only_when_away),
-                         ("keep_system_awake", args.keep_system_awake), ("stop_after_min", args.stop_after)):
+                         ("keep_system_awake", args.keep_system_awake), ("keep_screen_on", args.keep_screen_on),
+                         ("stop_after_min", args.stop_after)):
         if value is not None:
             changes[field] = value
     return changes
@@ -102,6 +106,8 @@ def settings_line(s):
              "only when away" if s.only_when_away else "every wait"]
     if s.keep_system_awake:
         parts.append("asks Windows not to sleep")
+    if s.keep_screen_on:
+        parts.append("keeps the screen on")
     parts.append("stop: " + ("after %d min" % s.stop_after_min if s.stop_after_min else "never"))
     return "Settings: " + " · ".join(parts)
 

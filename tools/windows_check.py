@@ -3,8 +3,9 @@
 Calls each Windows function Awake Nudge uses and writes the results to windows-check.txt:
 idle time, lock state, held keys, pointer and screens, the sleep request, the single-instance
 lock, the console title, and the taskbar badge on a small test window (with a picture of the
-taskbar for each badge). It presses F15 only while its own test window is in front, and it
-"moves" the pointer only to where it already is. It changes no settings and leaves nothing running.
+taskbar for each badge). It presses F15 only while its own test window is in front, and it moves
+the pointer up to 10 pixels and back, as one nudge does. It changes no settings and leaves nothing
+running. Do not touch the keyboard or mouse for the 15 seconds it takes.
 
 Usage (from the AwakeNudge folder):  python\\python.exe tools\\windows_check.py [output folder]
 """
@@ -20,7 +21,8 @@ sys.path.insert(0, HERE)
 
 import tkinter as tk  # noqa: E402
 
-from awakenudge.engine import mousemove  # noqa: E402
+from awakenudge.engine import mousemove, settings  # noqa: E402
+from awakenudge.service import Service  # noqa: E402
 from awakenudge.version import __version__  # noqa: E402
 
 ASSETS = os.path.join(HERE, "..", "app", "awakenudge", "assets")
@@ -55,6 +57,7 @@ def main(out_dir):
             lines.append("      " + traceback.format_exc().strip().replace("\n", "\n      "))
             return None
 
+    from awakenudge.gui import screens
     from awakenudge.platform import get_platform
     p = log("get_platform", get_platform)
     if p is None:
@@ -68,9 +71,7 @@ def main(out_dir):
     pos = log("cursor_pos", p.cursor_pos)
     if pos:
         log("monitor_rect(pointer)", lambda: p.monitor_rect(pos))
-        log("point_on_screen(pointer)", lambda: p.point_on_screen(*pos))
     vdesk = log("virtual_desktop", p.virtual_desktop)
-    log("point_on_screen(-99999,-99999) (expect False)", lambda: p.point_on_screen(-99999, -99999))
     if pos and vdesk:
         def pointer_round_trip():
             ok = p.move_to(*mousemove.normalise(pos[0], pos[1], vdesk))
@@ -79,8 +80,21 @@ def main(out_dir):
             return {"SendInput accepted": ok, "before": pos, "after": after,
                     "within 2 px": mousemove.distance(pos, after) <= 2}
         log("mouse move to the same point", pointer_round_trip)
-    log("request_awake(True)", lambda: p.request_awake(True))
-    log("request_awake(False)", lambda: p.request_awake(False))
+
+        def mouse_nudge():
+            """One real mouse nudge through the app's own service: does it restart the idle timer?"""
+            time.sleep(2.0)
+            before = p.idle_seconds()
+            service = Service(p, settings.update(settings.DEFAULTS, action="mouse", keep_system_awake=False))
+            service.nudge_now()
+            service.process()
+            snap = service.snapshot()
+            return {"nudged": snap["nudged"], "blocked": snap["blocked"], "text": snap["events"][-1]["text"],
+                    "idle before": before, "idle after": p.idle_seconds()}
+        log("mouse nudge (expect nudged 1)", mouse_nudge)
+    log("ask not to sleep (expect True)", lambda: p.request_awake(True))
+    log("ask to keep the screen on (expect True)", lambda: p.request_awake(True, True))
+    log("release both (expect True)", lambda: p.request_awake(False))
     log("acquire_single_instance (expect True)", p.acquire_single_instance)
     log("second copy acquire (expect False)", lambda: type(p)().acquire_single_instance())
     original = log("get_console_title", p.get_console_title)
@@ -100,6 +114,7 @@ def main(out_dir):
     if os.path.exists(icon):
         root.iconbitmap(default=icon)
     root.update()
+    log("work areas of the screens", lambda: screens._windows_work_areas())
     time.sleep(1.0)
     root.update()
     hwnd = int(root.wm_frame(), 16)

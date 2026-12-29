@@ -159,7 +159,7 @@ class ServiceMouseTests(unittest.TestCase):
         self.assertEqual(len([c for c in p.calls if c.name == "move_to"]), 4)
         snap = svc.snapshot()
         self.assertEqual(snap["blocked"], 1)
-        self.assertEqual(snap["events"][-1]["text"], texts.BLOCKED_MOUSE)
+        self.assertEqual(snap["events"][-1]["text"], texts.BLOCKED["mouse", "refused"])
 
     def test_send_fails_on_way_back(self):
         clock, p, svc = self.run_one()
@@ -171,7 +171,7 @@ class ServiceMouseTests(unittest.TestCase):
         clock, p, svc = self.run_one()
         p.block_input = True
         svc.process()
-        self.assertEqual(svc.snapshot()["events"][-1]["text"], texts.BLOCKED_MOUSE)
+        self.assertEqual(svc.snapshot()["events"][-1]["text"], texts.BLOCKED["mouse", "no_effect"])
 
     def test_final_correction(self):
         clock, p, svc = self.run_one()

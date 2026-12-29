@@ -37,6 +37,8 @@ class FakePlatform(object):
         self.user_moves_at_step = None  # pointer jumps before this step (0-based)
         self.user_jump = (40, 0)
         self.awake_requested = False
+        self.screen_requested = False
+        self.refuse_awake = False       # SetThreadExecutionState returns 0
         self.awake_thread = None
         self.calls = []
         self.single_instance = True
@@ -87,9 +89,6 @@ class FakePlatform(object):
                 best, best_d = rect, d
         return best
 
-    def point_on_screen(self, x, y):
-        return any(l <= x < r and t <= y < b for l, t, r, b in self.screens)
-
     def virtual_desktop(self):
         left = min(s[0] for s in self.screens)
         top = min(s[1] for s in self.screens)
@@ -119,11 +118,14 @@ class FakePlatform(object):
         self.cursor = (x, y)
         return True
 
-    def request_awake(self, on):
+    def request_awake(self, no_sleep, screen_on=False):
         import threading
-        self._log("request_awake", on)
-        self.awake_requested = on
+        self._log("request_awake", no_sleep, screen_on)
         self.awake_thread = threading.get_ident()
+        if self.refuse_awake:
+            return False
+        self.awake_requested, self.screen_requested = no_sleep, screen_on
+        return True
 
     def acquire_single_instance(self):
         return self.single_instance

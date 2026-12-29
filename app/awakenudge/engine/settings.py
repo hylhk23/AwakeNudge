@@ -14,11 +14,11 @@ INT_RANGES = {
     "variation_pct": (0, 50, "%", "Random variation"),
     "stop_after_min": (0, 1440, "minutes", "Stop after"),
 }
-BOOL_FIELDS = ("mouse_back", "only_when_away", "keep_system_awake", "start_on_open")
+BOOL_FIELDS = ("mouse_back", "only_when_away", "keep_system_awake", "keep_screen_on", "start_on_open")
 POSITION_FIELDS = ("window_x", "window_y")
 
 FIELDS = ("action", "keys", "mouse_distance_px", "mouse_back", "interval_s", "variation_pct",
-          "only_when_away", "keep_system_awake", "stop_after_min", "start_on_open",
+          "only_when_away", "keep_system_awake", "keep_screen_on", "stop_after_min", "start_on_open",
           "window_x", "window_y")
 
 Settings = namedtuple("Settings", FIELDS)
@@ -31,7 +31,8 @@ DEFAULTS = Settings(
     interval_s=60,
     variation_pct=30,
     only_when_away=True,
-    keep_system_awake=False,
+    keep_system_awake=True,
+    keep_screen_on=False,
     stop_after_min=0,
     start_on_open=False,
     window_x=None,
